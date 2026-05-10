@@ -238,3 +238,22 @@ table td a:hover {
 #assignment table td .status.Uploaded:hover {
   background-color: #9b59b6;
 }
+
+/* Hide File column (7th column) */
+table th:nth-child(7),
+table td:nth-child(7) {
+    display: none;
+}
+
+#studyM + button {
+    padding: 8px 14px;
+    background-color: #2196F3;
+    color: white;
+    border: none;
+    border-radius: 5px;
+    cursor: pointer;
+}
+
+#studyM + button:hover {
+    background-color: #1976D2;
+}

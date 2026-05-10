@@ -56,7 +56,14 @@
                 <p>{{course.courseModules}}</p>
 
                 <h3 id="studyM">Study Material</h3>
-                <p>{{#if course.studyMaterial}}Uploaded{{else}}Not Uploaded Yet{{/if}}</p>
+
+                {{#if course.studyMaterial}}
+                    <button onclick="viewStudyMaterial('{{course.studyMaterial}}')">
+                        📄 View Study Material
+                    </button>
+                {{else}}
+                    <p>Not Uploaded Yet</p>
+                {{/if}}
 
                 <h3 id="assignment">Assignments</h3>
                 <table>
@@ -282,6 +289,10 @@
                     alert("Unsubmit error");
                 });
         }
+        function viewStudyMaterial(fileUrl) {
+    window.open(fileUrl, "_blank");
+}
+        
     </script>
 </body>
 

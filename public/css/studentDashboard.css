@@ -65,6 +65,18 @@ nav ul li a:hover {
     align-items: center;
     font-weight: bold;
 }
+/* ✅ ADD THIS AT END */
+.credit-box {
+    background: linear-gradient(135deg, #e0f7fa, #e3f2fd);
+    padding: 12px 18px;
+    border-radius: 12px;
+    margin-top: 10px;
+    font-weight: bold;
+    font-size: 18px;
+    display: inline-block;
+    box-shadow: 0 4px 10px rgba(0,0,0,0.1);
+}
+
 
 .user-initials-profile {
     background-color: #333;

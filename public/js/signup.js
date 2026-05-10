@@ -45,7 +45,31 @@ document.addEventListener('DOMContentLoaded', function () {
             if (enteredPrn) {
                 try {
                     const response = await fetch(`/get-student-info?prnNumber=${enteredPrn}`);
-                    const studentData = await response.json();
+                    if (response.status === 404) {
+                    firstNameField.readOnly = false;
+                    middleNameField.readOnly = false;
+                    lastNameField.readOnly = false;
+                    emailField.readOnly = false;
+                    degreeField.readOnly = false;
+                    branchField.readOnly = false;
+                    passoutYearField.readOnly = false;
+                    abcIdField.readOnly = false;
+
+                    firstNameField.value = '';
+                    middleNameField.value = '';
+                    lastNameField.value = '';
+                    emailField.value = '';
+                    collegeField.value = '';
+                    abcIdField.value = '';
+                    contactField.value = '';
+                    degreeField.value = '';
+                    branchField.value = '';
+                    passoutYearField.value = '';
+
+                    return;
+                }
+
+const studentData = await response.json();
 
                     if (studentData) {
                         firstNameField.value = studentData.firstName || '';

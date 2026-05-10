@@ -28,16 +28,13 @@ function handleFileUpload(event) {
         for (let i = 1; i < rows.length; i++) {
             const [studentName, prn, college, abcId, completionDate, attendance, totalClasses, percentage] = rows[i];
 
-            if (prn || abcId) {
+            if (prn && attendance && totalClasses) {
                 records.push({
                     studentName: studentName || '',
-                    prn: prn || '',
-                    college: college || '',
-                    abcId: abcId || '',
+                    prnNumber: prn || '',   // 🔥 FIXED
                     completionDate: completionDate || '',
-                    attendance: attendance || '',
-                    totalClasses: totalClasses || '',
-                    percentage: percentage || ''
+                    attendance: Number(attendance) || 0,   // 🔥 convert to number
+                    totalClasses: Number(totalClasses) || 0
                 });
             }
         }

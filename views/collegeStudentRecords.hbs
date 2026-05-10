@@ -47,28 +47,28 @@
             </ul>
         </nav>
     </div>
+
     <main>
         <div class="dashboard">
             <h2>Student Records</h2>
 
-            <!-- Export Button -->
             <button onclick="exportToExcel()" class="export-button">Export to Excel</button>
 
-            <!-- Student Table -->
             <table id="student-table">
                 <thead>
                     <tr>
-                        <th>PRN <span class="filter-icon" onclick="toggleFilter(0)">▼</span></th>
-                        <th>ABC Id <span class="filter-icon" onclick="toggleFilter(1)">▼</span></th>
-                        <th>Student Name <span class="filter-icon" onclick="toggleFilter(2)">▼</span></th>
-                        <th>Course Name <span class="filter-icon" onclick="toggleFilter(3)">▼</span></th>
-                        <th>College <span class="filter-icon" onclick="toggleFilter(4)">▼</span></th>
-                        <th>Completion Status <span class="filter-icon" onclick="toggleFilter(5)">▼</span></th>
-                        <th>Enrollment Date <span class="filter-icon" onclick="toggleFilter(6)">▼</span></th>
-                        <th>Completion Date <span class="filter-icon" onclick="toggleFilter(7)">▼</span></th>
+                        <th>PRN</th>
+                        <th>ABC Id</th>
+                        <th>Student Name</th>
+                        <th>Course Name</th>
+                        <th>College</th>
+                        <th>Status</th>
+                        <th>Enrollment Date</th>
+                        <th>Completion Date</th>
                         <th>Certificate</th>
                     </tr>
                 </thead>
+
                 <tbody>
                     {{#each students}}
                     <tr>
@@ -80,11 +80,19 @@
                         <td>{{this.status}}</td>
                         <td>{{this.enrollmentDate}}</td>
                         <td>{{#if this.completionDate}}{{this.completionDate}}{{else}}N/A{{/if}}</td>
+
                         <td>
                             {{#if this.certificateUrl}}
-                            <a href="{{this.certificateUrl}}" target="_blank">Download</a>
+                                <a href="{{this.certificateUrl}}" target="_blank">View</a> |
+                                <a href="{{this.certificateUrl}}" download>Download</a>
                             {{else}}
-                            N/A
+                                {{#if this.completionDate}}
+                                    <button onclick="generateCertificate('{{this._id}}')">
+                                        Generate
+                                    </button>
+                                {{else}}
+                                    N/A
+                                {{/if}}
                             {{/if}}
                         </td>
                     </tr>
@@ -105,6 +113,21 @@
     </main>
 
     <script src="js/collegeStudentRecords.js"></script>
-</body>
 
+    <!-- ✅ ADD SCRIPT HERE (BOTTOM ONLY) -->
+    <script>
+    function generateCertificate(studentId) {
+        fetch(`/generate-certificate/${studentId}`, {
+            method: "POST"
+        })
+        .then(res => res.json())
+        .then(data => {
+            alert(data.message);
+            location.reload();
+        })
+        .catch(err => console.error(err));
+    }
+    </script>
+
+</body>
 </html>

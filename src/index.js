@@ -12,6 +12,36 @@ require('dotenv').config();
 const mongoose = require("mongoose");
 const ExcelJS = require("exceljs");
 const moment = require('moment');
+const PDFDocument = require('pdfkit');
+
+function generateCertificate(student, course, filePath, callback) {
+    const doc = new PDFDocument({ size: 'A4', layout: 'landscape' });
+
+    const stream = fs.createWriteStream(filePath);
+    doc.pipe(stream);
+
+    doc.fontSize(30).text('Certificate of Completion', { align: 'center' });
+    doc.moveDown(2);
+
+    doc.fontSize(18).text(
+        `${student.studentName} from ${student.collegeName} has successfully completed the course "${course.courseName}".`,
+        { align: 'center' }
+    );
+
+    doc.moveDown();
+    doc.text(`She has earned ${course.credits || 0} credits.`, { align: 'center' });
+
+    doc.moveDown();
+    doc.text(
+        `Date: ${new Date(student.completionDate).toDateString()}`,
+        { align: 'center' }
+    );
+
+    doc.end();
+
+    // ✅ IMPORTANT
+    stream.on('finish', callback);
+}
 
 hbs.registerHelper("json", function (context) {
     return JSON.stringify(context);
@@ -41,7 +71,7 @@ hbs.registerHelper("lookup", (obj, field) => obj && obj[field]);
 // Set up storage engine for Multer
 const storage = multer.diskStorage({
     destination: function (req, file, cb) {
-        cb(null, 'uploads/'); // Folder where images will be saved
+        cb(null, path.join(__dirname, '..', 'public', 'uploads', 'courseImage')); // Folder where images will be saved
     },
     filename: function (req, file, cb) {
         cb(null, Date.now() + path.extname(file.originalname)); // Store with a timestamp to avoid name conflicts
@@ -54,11 +84,19 @@ const upload = multer({ storage: storage });
 //Seperate storage for course images
 const courseImage = multer.diskStorage({
     destination: function (req, file, cb) {
-        const dir = path.join(__dirname, 'uploads', 'courseImage');
-        cb(null, dir); // Images saved in the specified directory
+        let dir = "";
+
+        if (file.fieldname === "image") {
+            dir = path.join(__dirname, 'uploads', 'courseImage');
+        } 
+        else if (file.fieldname === "studyMaterial") {
+            dir = path.join(__dirname, 'uploads', 'studyMaterial');
+        }
+
+        cb(null, dir);
     },
     filename: function (req, file, cb) {
-        cb(null, Date.now() + path.extname(file.originalname)); // Add timestamp to avoid conflicts
+        cb(null, Date.now() + path.extname(file.originalname));
     }
 });
 
@@ -116,13 +154,14 @@ app.use(session({
         secure: IN_PROD
     }
 }));
+ 
 
 // Middleware for parsing and static files
 app.use(express.json());
 app.use(express.urlencoded({ extended: false }));
 app.use(express.static('public'));
+console.log("Serving uploads from:", path.join(__dirname, 'uploads'));
 app.use('/uploads', express.static(path.join(__dirname, 'uploads')));
-
 app.set("view engine", "hbs");
 
 // Routes
@@ -169,31 +208,63 @@ app.post("/signup", async (req, res) => {
     }
 
     try {
-        // Find student details in the database
-        const existingStudent = await Student.findOne({ prnNumber });
+        const alreadyRegistered = await RegisteredStudent.findOne({ prnNumber });
 
-        if (!existingStudent) {
-            return res.status(400).send('PRN number not found in the database. Registration failed.');
+        if (alreadyRegistered) {
+            return res.status(400).send("User already registered. Please login.");
         }
+        // Find student details in the database
+        const {
+    firstName,
+    middleName,
+    lastName,
+    email,
+    contact,
+    collegeName,
+    degree,
+    branch,
+    passoutYear,
+    abcId
+} = req.body;
+
+let student = await Student.findOne({ prnNumber });
+
+if (!student) {
+    student = new Student({
+        prnNumber,
+        firstName,
+        middleName,
+        lastName,
+        email,
+        contact,
+        collegeName,
+        degree,
+        branch,
+        passoutYear,
+        abcId
+    });
+
+    await student.save();
+}
 
         // Ensure email exists
-        if (!existingStudent.email) {
-            return res.status(400).send('Error: Email not found for this PRN.');
-        }
+        if (!student.email) {
+        return res.status(400).send('Error: Email is required.');
+    }
 
         // Create a new registered student document
         const registeredStudentData = new RegisteredStudent({
-            firstName: existingStudent.firstName,
-            middleName: existingStudent.middleName,
-            lastName: existingStudent.lastName,
-            prnNumber: existingStudent.prnNumber,
-            Email: existingStudent.email,
-            Contact: existingStudent.contact,
-            collegeName: existingStudent.collegeName,
-            abcId: existingStudent.abcId,
-            degree: existingStudent.degree,
-            branch: existingStudent.branch,
-            passoutYear: existingStudent.passoutYear,
+            firstName: student.firstName,
+            middleName: student.middleName,
+            lastName: student.lastName,
+            prnNumber: student.prnNumber,
+            Email: student.email,
+            Contact: student.contact,
+            collegeName: student.collegeName,
+            abcId: student.abcId,
+            degree: student.degree,
+            branch: student.branch,
+            passoutYear: student.passoutYear,
             password: password
         });
 
@@ -240,6 +311,7 @@ app.get("/home", async (req, res) => {
     }
 
     try {
+        console.log("Session PRN:", req.session.prnNumber);
         const user = await RegisteredStudent.findOne({ prnNumber: req.session.prnNumber });
         if (!user) {
             return res.status(404).send('User not found');
@@ -290,9 +362,37 @@ app.get("/dashboard", async (req, res) => {
         const enrolledCourses = await EnrolledStudent.find({ prnNumber: req.session.prnNumber });
 
         // Filter courses by their status
-        const ongoingCourses = enrolledCourses.filter(course => course.status === "Ongoing");
-        const completedCourses = enrolledCourses.filter(course => course.status === "Completed");
-        const approvalPendingCourses = enrolledCourses.filter(course => course.status === "Approval Pending");
+        const ongoingCourses = enrolledCourses.filter(c => c.status === "Ongoing");
+        // 👉 completed IDs
+        const completedIds = enrolledCourses
+            .filter(c => c.status === "Completed")
+            .map(c => c.courseId);
+
+         // 👉 fetch courses (with credits)
+        let completedCourses = [];
+
+        for (let item of enrolledCourses.filter(c => c.status === "Completed")) {
+
+            const course = await Course.findById(item.courseId);
+
+            completedCourses.push({
+                courseName: course ? course.courseName : "N/A",
+                collegeName: item.collegeName,
+                completionDate: item.completionDate,
+                certificateUrl: item.certificateUrl,
+                credits: course ? course.credits : 0,
+                courseId: item.courseId
+            });
+        }
+
+        const approvalPendingCourses = enrolledCourses.filter(c => c.status === "Approval Pending");
+
+        // ✅ TOTAL CREDITS (FIXED)
+        let totalCredits = 0;
+        completedCourses.forEach(c => {
+            totalCredits += c.credits || 0;
+        });
+
 
         // Render the dashboard page with dynamic data
         res.render("studentDashboard", {
@@ -301,6 +401,7 @@ app.get("/dashboard", async (req, res) => {
             ongoingCourses,
             completedCourses,
             approvalPendingCourses, // Include approval pending courses
+            totalCredits   // ✅ now defined
         });
     } catch (error) {
         console.error("Error fetching dashboard data:", error);
@@ -1091,10 +1192,19 @@ app.post("/course-signup", async (req, res) => {
         // Check if the college is already registered
         const existingCollege = await College.findOne({ collegeID: req.body.collegeID });
 
+        // If exists → check if same details or different
         if (existingCollege) {
-            return res.status(400).send('Duplicate College ID. Registration failed.');
-        }
+            // If SAME data → allow (no need to save again)
+            if (
+                existingCollege.collegeName === req.body.collegeName &&
+                existingCollege.password === req.body.password
+            ) {
+                return res.redirect('/course-login');
+            }
 
+            // If DIFFERENT data → reject
+            return res.status(400).send('College ID already exists with different details.');
+        }
         // Create a new registered college document
         const newCollege = new College({
             collegeID: req.body.collegeID,
@@ -1133,7 +1243,10 @@ app.post("/course-login", async (req, res) => {
     }
 });
 
-app.post("/uploadcourse", uploadCourseImage.single('image'), async (req, res) => {
+app.post("/uploadcourse", upload.fields([
+    { name: 'image', maxCount: 1 },
+    { name: 'studyMaterial', maxCount: 1 }
+]), async (req, res) => {
     if (!req.session.collegeID) {
         return res.redirect('/course-login');
     }
@@ -1145,16 +1258,25 @@ app.post("/uploadcourse", uploadCourseImage.single('image'), async (req, res) =>
         credits = Number(req.body.customCredits);
     }
     if (isNaN(credits)) {
-        // Delete uploaded image if validation fails
-        if (req.file) {
-            const imagePath = path.join(__dirname, '..', 'public', 'uploads', 'courseImage', req.file.filename);
-            fs.unlink(imagePath, (err) => {
-                if (err) console.error('Error deleting unused image:', err);
-                else console.log('Unused image deleted due to validation error.');
-            });
-        }
-        return res.status(400).send('Please enter a valid number for credits.');
+    // Delete uploaded image if validation fails
+    if (req.files && req.files['image']) {
+        const imagePath = path.join(
+            __dirname,
+            '..',
+            'public',
+            'uploads',
+            'courseImage',
+            req.files['image'][0].filename
+        );
+
+        fs.unlink(imagePath, (err) => {
+            if (err) console.error('Error deleting unused image:', err);
+            else console.log('Unused image deleted due to validation error.');
+        });
     }
+
+    return res.status(400).send('Please enter a valid number for credits.');
+}
 
     const newCourseData = {
         courseName: req.body.courseName,
@@ -1166,7 +1288,7 @@ app.post("/uploadcourse", uploadCourseImage.single('image'), async (req, res) =>
         collegeName: req.session.collegeName,
         facultyName: req.body.facultyName,
         courseModules: req.body.courseModules,
-        image: req.file ? `/uploads/courseImage/${req.file.filename}` : null
+        image: req.files['image'] ? `/uploads/courseImage/${req.files['image'][0].filename}` : null
     };
 
     try {
@@ -1178,13 +1300,21 @@ app.post("/uploadcourse", uploadCourseImage.single('image'), async (req, res) =>
         console.error('Error saving course:', error);
 
         // Delete uploaded image on DB error
-        if (req.file) {
-            const imagePath = path.join(__dirname, '..', 'public', 'uploads', 'courseImage', req.file.filename);
-            fs.unlink(imagePath, (err) => {
-                if (err) console.error('Error deleting image after DB failure:', err);
-                else console.log('Image deleted after DB save error.');
-            });
-        }
+        if (req.files && req.files['image']) {
+    const imagePath = path.join(
+        __dirname,
+        '..',
+        'public',
+        'uploads',
+        'courseImage',
+        req.files['image'][0].filename
+    );
+
+    fs.unlink(imagePath, (err) => {
+        if (err) console.error('Error deleting image after DB failure:', err);
+        else console.log('Image deleted after DB save error.');
+    });
+}
 
         res.status(500).json({ success: false, message: 'Error saving course: ' + error.message });
     }
@@ -1679,10 +1809,12 @@ app.post('/course/:courseId/attendance', async (req, res) => {
 
         for (const record of records) {
             const student = await Student.findOne({
-                $or: [
-                    { prn: record.prn },
-                    { abcId: record.abcId }
-                ]
+                $expr: {
+                    $eq: [
+                        { $toString: "$prnNumber" },
+                        record.prnNumber
+                    ]
+                }
             });
 
             if (!student) {
@@ -1706,16 +1838,16 @@ app.post('/course/:courseId/attendance', async (req, res) => {
             }
 
             attendanceDocs.push({
-                courseId,
-                studentId: student._id,
-                studentName: record.studentName,
-                prnNumber: record.prn,
-                collegeName: record.college,
-                abcId: record.abcId,
-                completionDate: parsedDate,
-                attendance: Number(record.attendance) || 0,
-                totalClasses: Number(record.totalClasses) || 0,
-                percentage: ((record.attendance / record.totalClasses) * 100).toFixed(2) || 0
+                 courseId,
+                 studentId: student._id,
+                 studentName: record.studentName,
+                 prnNumber: student.prnNumber,   // 🔥 FIXED
+                 collegeName: student.collegeName, // 🔥 safer
+                 abcId: student.abcId,           // 🔥 FIXED
+                 completionDate: parsedDate,
+                 attendance: Number(record.attendance) || 0,
+                 totalClasses: Number(record.totalClasses) || 0,
+                 percentage: ((record.attendance / record.totalClasses) * 100).toFixed(2) || 0
             });
         }
 
@@ -1780,11 +1912,14 @@ app.post('/course/:courseId/grades', async (req, res) => {
         const gradeDocs = [];
 
         for (const record of records) {
+            console.log("Excel PRN:", record.prnNumber);
             const student = await Student.findOne({
-                $or: [
-                    { prn: record.prnNumber || record.prn },
-                    { abcId: record.abcId }
-                ]
+                $expr: {
+                    $eq: [
+                        { $toString: "$prnNumber" },
+                        String(record.prnNumber)
+                    ]
+                }
             });
 
             if (!student) {
@@ -1858,6 +1993,49 @@ app.post('/course/:courseId/grades', async (req, res) => {
     } catch (error) {
         console.error("Error saving grades:", error);
         res.status(500).json({ error: 'Failed to save grades' });
+    }
+});
+
+app.post("/generate-certificate/:studentId", async (req, res) => {
+    try {
+        const student = await EnrolledStudent.findById(req.params.studentId);
+        const course = await Course.findById(student.courseId);
+
+        if (!student || !course) {
+            return res.status(404).send("Student or Course not found");
+        }
+
+        // ✅ CREATE FOLDER IF NOT EXISTS
+        const dir = path.join(__dirname, 'uploads', 'certificates');
+        if (!fs.existsSync(dir)) {
+            fs.mkdirSync(dir, { recursive: true });
+        }
+
+        // Create filename
+        const fileName = `certificate_${student.prnNumber}.pdf`;
+
+        // Path to save file
+        const filePath = path.join(__dirname, 'uploads', 'certificates', fileName);
+
+        console.log("Saving certificate at:", filePath);
+
+        // ✅ WAIT FOR PDF TO FINISH WRITING
+        generateCertificate(student, course, filePath, async () => {
+            try {
+                // Save URL in DB
+                student.certificateUrl = `/uploads/certificates/${fileName}`;
+                await student.save();
+
+                res.json({ success: true, message: "Certificate generated successfully!" });
+            } catch (err) {
+                console.error(err);
+                res.status(500).send("Error saving certificate");
+            }
+        });
+
+    } catch (error) {
+        console.error(error);
+        res.status(500).send("Error generating certificate");
     }
 });
 

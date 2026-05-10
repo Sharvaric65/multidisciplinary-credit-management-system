@@ -31,7 +31,7 @@ function handleGradeFileUpload(event) {
         for (let i = 1; i < rows.length; i++) {
             const [studentName, prn, college, abcId, completionDate, marksObtained, totalMarks] = rows[i];
 
-            if (prn || abcId) {
+            if (prn) {
                 records.push({
                     studentName: studentName || '',
                     prnNumber: prn || '',
@@ -39,16 +39,15 @@ function handleGradeFileUpload(event) {
                     abcId: abcId || '',
                     completionDate: completionDate || '',
                     marksObtained: Number(marksObtained) || 0,
-                    totalMarks: Number(totalMarks) || 0,
+                    totalMarks: Number(totalMarks) || 0
                 });
             }
         }
-
         if (records.length === 0) {
             alert("No valid grade records found in the uploaded file.");
             return;
         }
-
+        console.log("Sending grade records:", records); // 🔍 debug
         fetch(`/course/${courseId}/grades`, {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
@@ -56,6 +55,8 @@ function handleGradeFileUpload(event) {
         })
         .then(res => res.json())
         .then(data => {
+            console.log("Response:", data); // 🔍 debug
+
             if (data.error) {
                 alert("Error: " + data.error);
                 return;

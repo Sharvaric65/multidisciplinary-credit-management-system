@@ -29,6 +29,11 @@
                 <div class="user-initials-profile">{{userInitials}}</div>
                 <h2>{{userName}}</h2>
             </div>
+            <div class="credit-box">
+                🎓 {{totalCredits}} Credits Earned
+            </div>
+            
+            
 
             <h3>Approval Pending</h3>
             <table>
@@ -80,6 +85,7 @@
                         <th>College</th>
                         <th>Completion Date</th>
                         <th>Certificate</th>
+                        <th>Credits</th>
                     </tr>
                 </thead>
                 <tbody>
@@ -92,11 +98,13 @@
                             <td>{{this.completionDate}}</td>
                             <td>
                                 {{#if this.certificateUrl}}
-                                    <a href="{{this.certificateUrl}}" download>Download</a>
+                                   <a href="{{this.certificateUrl}}" target="_blank">👁 View</a> |
+                                   <a href="{{this.certificateUrl}}" download>⬇ Download</a>
                                 {{else}}
                                     Not Available
                                 {{/if}}
                             </td>
+                            <td>{{this.credits}}</td>
                         </tr>
                     {{/each}}
                 </tbody>
@@ -136,5 +144,6 @@
             <p>Phone: 022-2203 1879 | 022-2203 2159</p>
         </div>
     </footer>
+
 </body>
 </html>
